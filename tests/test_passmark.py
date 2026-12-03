@@ -249,7 +249,7 @@ def test_qualifier_aliases_offer_only_the_correct_catalog_model(
     assert result["confidence"] < 100
 
 
-@pytest.mark.parametrize("query", ["Intel Xeon Gold 5415 +", "Intel Xeon Gold 5415＋"])
+@pytest.mark.parametrize("query", ["Intel Xeon Gold 5415 +", "Intel Xeon Gold 5415\N{FULLWIDTH PLUS SIGN}"])
 def test_plus_suffix_aliases_keep_a_genuine_catalog_match(query: str) -> None:
     assert lookup_csv(query) == {
         "matched_cpu": "Intel Xeon Gold 5415+",
@@ -259,7 +259,7 @@ def test_plus_suffix_aliases_keep_a_genuine_catalog_match(query: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "query", ["Mediatek Dimensity 9200 + (MT6985)", "Mediatek Dimensity 9200＋ (MT6985)"]
+    "query", ["Mediatek Dimensity 9200 + (MT6985)", "Mediatek Dimensity 9200\N{FULLWIDTH PLUS SIGN} (MT6985)"]
 )
 def test_plus_suffix_aliases_do_not_match_a_bare_model(query: str) -> None:
     assert lookup_csv(query) is None
@@ -269,7 +269,7 @@ def test_plus_suffix_aliases_do_not_match_a_bare_model(query: str) -> None:
     ("name", "expected"),
     [
         ("ZHAOXIN Z3-6540M@2.1 + GHz", "ZHAOXIN Z3-6540M@2.1+GHz"),
-        ("AMD A6-9225 RADEON R4, 5 COMPUTE CORES 2C ＋ 3G", "AMD A6-9225"),
+        ("AMD A6-9225 RADEON R4, 5 COMPUTE CORES 2C \N{FULLWIDTH PLUS SIGN} 3G", "AMD A6-9225"),
     ],
 )
 def test_plus_aliases_ignore_clocks_and_compute_core_counts(name: str, expected: str) -> None:

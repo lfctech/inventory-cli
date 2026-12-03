@@ -84,7 +84,7 @@ def _normalize_apple_cores(name: str) -> str:
 
 def _normalize(name: str) -> str:
     # Keep clocks and model suffixes, as DebugOS does.
-    unmarked = _normalize_apple_cores(_TRADEMARK.sub(" ", name.replace("＋", "+")))
+    unmarked = _normalize_apple_cores(_TRADEMARK.sub(" ", name.replace("\N{FULLWIDTH PLUS SIGN}", "+")))
     cleaned = _XEON_PADDING.sub(r"\1\2", _NOISE.sub(" ", unmarked))
     cleaned = _CORE2.sub(r"core2 \1", cleaned)
     cleaned = _OLD_INTEL_MOBILE.sub(r"\1 \2m", cleaned)
