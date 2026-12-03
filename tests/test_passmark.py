@@ -212,6 +212,9 @@ def test_missing_plus_variant_does_not_suggest_its_sibling(
     [
         ("Dual AMD EPYC 9654 Processor", "AMD EPYC 9654"),
         ("Apple M1 Pro 8-Core Processor", "Apple M1 Pro 10 Core 3200 MHz"),
+        ("M1 Pro 8-Core Processor", "Apple M1 Pro 10 Core 3200 MHz"),
+        ("CPU Apple M1 Pro 8-Core Processor", "Apple M1 Pro 10 Core 3200 MHz"),
+        ("Quad AMD Opteron 6378 Processor", "AMD Opteron 6378"),
     ],
 )
 def test_missing_explicit_socket_or_core_variant_does_not_suggest_its_sibling(
@@ -225,3 +228,52 @@ def test_missing_explicit_socket_or_core_variant_does_not_suggest_its_sibling(
 @pytest.mark.parametrize("name", ["Intel Pentium Dual CPU E2180", "Dual Core Intel Pentium E2180"])
 def test_dual_core_description_does_not_require_dual_sockets(name: str) -> None:
     assert "dual" not in passmark._identifiers(name)
+
+
+@pytest.mark.parametrize(
+    ("query", "model", "score"),
+    [
+        ("Intel Core i5-8250U with UHD Graphics 620", "Intel Core i5-8250U @ 1.60GHz", 5866),
+        ("M1 Pro 8-Core Processor", "Apple M1 Pro 8 Core 3200 MHz", 17186),
+        ("CPU Apple M1 Pro 8-Core Processor", "Apple M1 Pro 8 Core 3200 MHz", 17186),
+        ("Quad AMD Opteron 6378 Processor", "[Quad CPU] AMD Opteron 6378", 13236),
+    ],
+)
+def test_qualifier_aliases_offer_only_the_correct_catalog_model(
+    query: str, model: str, score: int
+) -> None:
+    result = lookup_csv(query)
+    assert result is not None
+    assert result["matched_cpu"] == model
+    assert result["score"] == score
+    assert result["confidence"] < 100
+
+
+@pytest.mark.parametrize("query", ["Intel Xeon Gold 5415 +", "Intel Xeon Gold 5415＋"])
+def test_plus_suffix_aliases_keep_a_genuine_catalog_match(query: str) -> None:
+    assert lookup_csv(query) == {
+        "matched_cpu": "Intel Xeon Gold 5415+",
+        "score": 24951,
+        "confidence": 100,
+    }
+
+
+@pytest.mark.parametrize(
+    "query", ["Mediatek Dimensity 9200 + (MT6985)", "Mediatek Dimensity 9200＋ (MT6985)"]
+)
+def test_plus_suffix_aliases_do_not_match_a_bare_model(query: str) -> None:
+    assert lookup_csv(query) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("ZHAOXIN Z3-6540M@2.1 + GHz", "ZHAOXIN Z3-6540M@2.1+GHz"),
+        ("AMD A6-9225 RADEON R4, 5 COMPUTE CORES 2C ＋ 3G", "AMD A6-9225"),
+    ],
+)
+def test_plus_aliases_ignore_clocks_and_compute_core_counts(name: str, expected: str) -> None:
+    result = lookup_csv(name)
+    assert result is not None
+    assert result["matched_cpu"] == expected
+    assert result["confidence"] == 100

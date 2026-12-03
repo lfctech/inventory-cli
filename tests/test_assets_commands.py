@@ -619,6 +619,8 @@ def test_price_missing_ram_in_asset_errors_out(
     [
         ("Unknown-Super-CPU-3000", None),
         ("Mediatek Dimensity 9200+ (MT6985)", None),
+        ("Mediatek Dimensity 9200 + (MT6985)", None),
+        ("Mediatek Dimensity 9200＋ (MT6985)", None),
         ("Unknown-Super-CPU-3000", 91),
     ],
 )
