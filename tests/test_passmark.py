@@ -168,3 +168,60 @@ def test_core2_family_spelling(name: str, expected: str) -> None:
 @pytest.mark.parametrize(("name", "score"), [("Rockchip RK3328", 319), ("rockchip,rk3328", 761)])
 def test_literal_spelling_selects_which_duplicate_to_confirm(name: str, score: int) -> None:
     assert lookup_csv(name) == {"matched_cpu": name, "score": score, "confidence": 50}
+
+
+@pytest.mark.parametrize(
+    ("query", "model", "score", "confidence"),
+    [
+        ("Intel Xeon Gold 5415+", "Intel Xeon Gold 5415+", 24951, 100),
+        ("AMD Ryzen 5 3500U with Radeon Vega 8 Graphics", "AMD Ryzen 5 3500U", 6943, 100),
+        ("Intel Core i5-8250U with Intel UHD Graphics 620", "Intel Core i5-8250U @ 1.60GHz", 5866, 83),
+        ("AMD Ryzen AI 9 HX 370 w/ Radeon 890M", "AMD Ryzen AI 9 HX 370", 35200, 100),
+        ("Intel(R) Core(TM) i5 CPU M 460 @ 2.53GHz", "Intel Core i5-460M @ 2.53GHz", 1296, 100),
+        ("Dual AMD EPYC 9654 Processor", "[Dual CPU] AMD EPYC 9654", 147224, 83),
+        ("Apple M1 Pro 8-Core Processor", "Apple M1 Pro 8 Core 3200 MHz", 17186, 83),
+    ],
+)
+def test_shared_debugos_matcher_regressions(
+    query: str, model: str, score: int, confidence: int
+) -> None:
+    assert lookup_csv(query) == {
+        "matched_cpu": model,
+        "score": score,
+        "confidence": confidence,
+    }
+
+
+@pytest.mark.parametrize(
+    ("query", "wrong_variant"),
+    [
+        ("Mediatek Dimensity 9200+ (MT6985)", "Mediatek Dimensity 9200 (MT6985)"),
+        ("Intel Xeon Gold 5415", "Intel Xeon Gold 5415+"),
+    ],
+)
+def test_missing_plus_variant_does_not_suggest_its_sibling(
+    monkeypatch: pytest.MonkeyPatch, query: str, wrong_variant: str
+) -> None:
+    row = passmark._Candidate.from_row(wrong_variant, 10000)
+    monkeypatch.setattr(passmark, "_load_candidates", lambda: (row,))
+    assert lookup_csv(query) is None
+
+
+@pytest.mark.parametrize(
+    ("query", "wrong_variant"),
+    [
+        ("Dual AMD EPYC 9654 Processor", "AMD EPYC 9654"),
+        ("Apple M1 Pro 8-Core Processor", "Apple M1 Pro 10 Core 3200 MHz"),
+    ],
+)
+def test_missing_explicit_socket_or_core_variant_does_not_suggest_its_sibling(
+    monkeypatch: pytest.MonkeyPatch, query: str, wrong_variant: str
+) -> None:
+    row = passmark._Candidate.from_row(wrong_variant, 10000)
+    monkeypatch.setattr(passmark, "_load_candidates", lambda: (row,))
+    assert lookup_csv(query) is None
+
+
+@pytest.mark.parametrize("name", ["Intel Pentium Dual CPU E2180", "Dual Core Intel Pentium E2180"])
+def test_dual_core_description_does_not_require_dual_sockets(name: str) -> None:
+    assert "dual" not in passmark._identifiers(name)

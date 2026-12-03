@@ -29,14 +29,18 @@ _TRADEMARK = re.compile(r"\((?:r|tm)\)", re.IGNORECASE)
 _NOISE = re.compile(
     r"\b\d+(?:st|nd|rd|th)\s+gen\s+|\b\d+\s*-\s*core\s+processor\b|\bcpu\b"
     r"|\b(?:with\s+|w/\s*)(?:amd\s+)?radeon\s+"
-    r"(?:vega\s+mobile\s+gfx|(?:(?:vega|hd|r\d+|\d{3}m)\s+)?graphics)\b"
+    r"(?:vega\s+mobile\s+gfx|(?:(?:vega(?:\s+\d+)?|hd|r\d+)\s+)?graphics|\d{3}m(?:\s+graphics)?)\b"
+    r"|\b(?:with\s+|w/\s*)intel\s+uhd\s+graphics(?:\s+\d{3})?\b"
     r"|\bradeon\s+r\d+,\s*\d+\s+compute\s+cores\s+\d+c\s*\+\s*\d+g\s*$",
     re.IGNORECASE | re.ASCII,
 )
 # Some Xeon E-series firmware inserts a standalone zero after the SKU.
 _XEON_PADDING = re.compile(r"(\bxeon\s+e[357]-\d{4}[a-z]*)\s+0(\s*@|\s*$)", re.IGNORECASE)
 _CORE2 = re.compile(r"\bcore\s+2\s+(duo|quad|solo|extreme)\b", re.IGNORECASE)
-_NON_ALNUM = re.compile(r"[\W_]+")
+# Older firmware reports the mobile suffix before the model number.
+_OLD_INTEL_MOBILE = re.compile(r"(\bintel\s+core\s+i[3579])\s+m\s+(\d{3})\b", re.IGNORECASE | re.ASCII)
+_APPLE_CORE = re.compile(r"\b(\d+)[-\s]+core(?:s)?(?:\s+processor\b)?\b", re.IGNORECASE | re.ASCII)
+_MODEL_TOKEN = re.compile(r"[^\W_]+(?:\+(?![^\W_]))?")
 _CLOCK_SUFFIX = re.compile(r"\s*@\s*\d+(?:\.\d+)?\s*[gm]hz\s*$", re.IGNORECASE)
 # Omit hardware specifications when extracting the model number.
 _HARDWARE_SPEC = re.compile(
@@ -70,12 +74,22 @@ class _Candidate(NamedTuple):
         return cls(name, score, normalized, frozenset(normalized.split()), model, _identifiers(name))
 
 
+def _normalize_apple_cores(name: str) -> str:
+    # For Apple Silicon the core count can distinguish rows with the same SKU.
+    return _APPLE_CORE.sub(r"\1core", name) if name.lstrip().lower().startswith("apple ") else name
+
+
 def _normalize(name: str) -> str:
     # Keep clocks and model suffixes, as DebugOS does.
-    unmarked = _TRADEMARK.sub(" ", name)
+    unmarked = _normalize_apple_cores(_TRADEMARK.sub(" ", name))
     cleaned = _XEON_PADDING.sub(r"\1\2", _NOISE.sub(" ", unmarked))
     cleaned = _CORE2.sub(r"core2 \1", cleaned)
-    return _NON_ALNUM.sub(" ", cleaned.lower()).strip()
+    cleaned = _OLD_INTEL_MOBILE.sub(r"\1 \2m", cleaned)
+    # Keep an attached plus only on model tokens, not as a separator.
+    return " ".join(
+        token if any(char.isdigit() for char in token) else token.removesuffix("+")
+        for token in _MODEL_TOKEN.findall(cleaned.lower())
+    )
 
 
 def _model(name: str, normalized: str) -> str:
@@ -86,10 +100,12 @@ def _model(name: str, normalized: str) -> str:
 
 def _identifiers(name: str) -> frozenset[str]:
     """Keep complete model tokens, including family tiers, revisions and SKU suffixes."""
-    tokens = _normalize(_HARDWARE_SPEC.sub(" ", name)).split()
+    tokens = _normalize(_HARDWARE_SPEC.sub(" ", _normalize_apple_cores(name))).split()
     numbers = {token for token in tokens if any(char.isdigit() for char in token)}
     if numbers:
         numbers.update(_MODEL_QUALIFIERS.intersection(tokens))
+        if tokens[0] == "dual" and tokens[1:2] != ["core"]:
+            numbers.add("dual")
         # A Ryzen family name plus a SKU identifies the standard edition unless
         # PRO is stated. A family-only query or a bare SKU leaves edition open.
         if "ryzen" in numbers and "pro" not in numbers and any(_SKU_DIGITS.search(t) for t in numbers):

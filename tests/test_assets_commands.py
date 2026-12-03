@@ -614,10 +614,17 @@ def test_price_missing_ram_in_asset_errors_out(
     assert "no RAM value" in result.stderr.lower() or "ram" in result.stderr.lower()
 
 
-@pytest.mark.parametrize("confidence", [None, 91])
+@pytest.mark.parametrize(
+    ("cpu_name", "confidence"),
+    [
+        ("Unknown-Super-CPU-3000", None),
+        ("Mediatek Dimensity 9200+ (MT6985)", None),
+        ("Unknown-Super-CPU-3000", 91),
+    ],
+)
 def test_price_unresolved_passmark_errors_out(
     runner: CliRunner, fake_env, reset_state, config_file, httpx_mock, monkeypatch,
-    confidence: int | None,
+    cpu_name: str, confidence: int | None,
 ) -> None:
     # Even a suggestion above the old 80% threshold must not be written on decline.
     if confidence is not None:
@@ -631,7 +638,7 @@ def test_price_unresolved_passmark_errors_out(
         json=asset_payload(
             asset_id=1,
             custom_fields={
-                "CPU": {"field": "_snipeit_cpu_1", "value": "Unknown-Super-CPU-3000"},
+                "CPU": {"field": "_snipeit_cpu_1", "value": cpu_name},
                 "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": ""},
                 "RAM (GB)": {"field": "_snipeit_ram_gb_3", "value": "16"},
                 "Storage (GB)": {"field": "_snipeit_storage_gb_4", "value": "512"},
