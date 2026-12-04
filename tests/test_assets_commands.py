@@ -474,49 +474,6 @@ def test_update_name_and_custom_field_patches_both(
 # ── assets price ─────────────────────────────────────────────────────────────
 
 
-def test_price_uses_existing_passmark_in_inventory(
-    runner: CliRunner, fake_env, reset_state, config_file, httpx_mock
-) -> None:
-    """Source 2 of the PassMark resolution chain: existing value in Snipe-IT."""
-    httpx_mock.add_response(
-        method="GET",
-        url=f"{TEST_URL}/api/v1/hardware/1",
-        json=asset_payload(
-            asset_id=1,
-            asset_tag="LFC-1",
-            custom_fields={
-                "CPU": {"field": "_snipeit_cpu_1", "value": "i5-10400"},
-                "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": "8000"},
-                "RAM (GB)": {"field": "_snipeit_ram_gb_3", "value": "16"},
-                "Storage (GB)": {"field": "_snipeit_storage_gb_4", "value": "512"},
-                "Sale Price": {"field": "_snipeit_sale_price_5", "value": ""},
-                "Touchscreen": {"field": "_snipeit_touchscreen_6", "value": "0"},
-            },
-        ),
-    )
-    httpx_mock.add_response(
-        method="PATCH",
-        url=f"{TEST_URL}/api/v1/hardware/1",
-        json={"status": "success", "payload": asset_payload(asset_id=1)},
-    )
-    result = runner.invoke(
-        app,
-        ["--config", str(config_file), "assets", "price", "--id", "1"],
-    )
-    assert result.exit_code == 0, result.stderr
-    assert "$175" in result.stdout  # 8 + 3 + 4 = 15 → tier $175
-
-    patches = [r for r in httpx_mock.get_requests() if r.method == "PATCH"]
-    assert len(patches) == 1
-    body = json.loads(patches[0].content)
-    # Price must round-trip back into Snipe-IT under the expected column.
-    assert body["_snipeit_sale_price_5"] == "175"
-    # The PassMark value (8000) already matches what's on the server, so
-    # snipeit-python-api v0.4.0's set_custom_field cancels the noop stage —
-    # only sale_price ends up in the PATCH body.
-    assert "_snipeit_cpu_passmark_score_2" not in body
-
-
 def test_price_dry_run_does_not_patch(
     runner: CliRunner, fake_env, reset_state, config_file, httpx_mock
 ) -> None:
@@ -526,7 +483,7 @@ def test_price_dry_run_does_not_patch(
         json=asset_payload(
             asset_id=1,
             custom_fields={
-                "CPU": {"field": "_snipeit_cpu_1", "value": "i5-10400"},
+                "CPU": {"field": "_snipeit_cpu_1", "value": "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz"},
                 "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": "8000"},
                 "RAM (GB)": {"field": "_snipeit_ram_gb_3", "value": "16"},
                 "Storage (GB)": {"field": "_snipeit_storage_gb_4", "value": "512"},
@@ -641,7 +598,7 @@ def test_price_unresolved_passmark_errors_out(
             asset_id=1,
             custom_fields={
                 "CPU": {"field": "_snipeit_cpu_1", "value": cpu_name},
-                "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": ""},
+                "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": "20000"},
                 "RAM (GB)": {"field": "_snipeit_ram_gb_3", "value": "16"},
                 "Storage (GB)": {"field": "_snipeit_storage_gb_4", "value": "512"},
                 "Sale Price": {"field": "_snipeit_sale_price_5", "value": ""},
@@ -660,7 +617,7 @@ def test_price_unresolved_passmark_errors_out(
     assert not any(r.method == "PATCH" for r in httpx_mock.get_requests())
 
 
-def test_price_procman_cpu_auto_accepts_without_renaming(
+def test_price_uses_current_procman_cpu_instead_of_stale_score(
     runner: CliRunner, fake_env, reset_state, config_file, httpx_mock
 ) -> None:
     cpu_name = "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz"
@@ -669,7 +626,7 @@ def test_price_procman_cpu_auto_accepts_without_renaming(
         asset_tag="LFC-1",
         custom_fields={
             "CPU": {"field": "_snipeit_cpu_1", "value": cpu_name},
-            "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": ""},
+            "CPU PassMark Score": {"field": "_snipeit_cpu_passmark_score_2", "value": "20000"},
             "RAM (GB)": {"field": "_snipeit_ram_gb_3", "value": "16"},
             "Storage (GB)": {"field": "_snipeit_storage_gb_4", "value": "512"},
             "Sale Price": {"field": "_snipeit_sale_price_5", "value": ""},
@@ -692,6 +649,7 @@ def test_price_procman_cpu_auto_accepts_without_renaming(
     patch = next(r for r in httpx_mock.get_requests() if r.method == "PATCH")
     body = json.loads(patch.content)
     assert body["_snipeit_cpu_passmark_score_2"] == "5866"
+    assert body["_snipeit_sale_price_5"] == "150"
     assert "_snipeit_cpu_1" not in body
 
 

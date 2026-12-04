@@ -511,17 +511,7 @@ def price(
         passmark_score = passmark_override
         passmark_source = "override"
 
-    # 2. Existing value in Snipe-IT
-    if passmark_score is None:
-        raw = _get_custom_field_value(asset, cfg.custom_fields.cpu_passmark)
-        if raw:
-            try:
-                passmark_score = int(float(raw))
-                passmark_source = "inventory"
-            except ValueError:
-                pass
-
-    # 3. CSV lookup (exact or operator-confirmed)
+    # 2. Look up the current CPU. Stored scores record prior pricing, not input.
     if passmark_score is None:
         cpu_name = _get_custom_field_value(asset, cfg.custom_fields.cpu_model)
         if cpu_name:
@@ -545,7 +535,7 @@ def price(
                         passmark_score = result["score"]
                         passmark_source = "csv_confirmed"
 
-    # 4. No score resolved — abort
+    # 3. No score resolved — abort
     if passmark_score is None:
         cpu_name = _get_custom_field_value(asset, cfg.custom_fields.cpu_model) or "unknown"
         abort(
