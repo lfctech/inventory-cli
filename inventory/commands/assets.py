@@ -19,7 +19,7 @@ from snipeit.resources.assets import Asset
 from ..application import InventoryService
 from ..config import AppConfig
 from ..console import abort, confirm, console, out, print_warning
-from ..core.passmark import lookup_csv
+from ..core.passmark import EXACT_CONFIDENCE, lookup_csv
 from ..core.pricing import calculate_price, is_desktop_category
 from ..core.resolvers import (
     resolve_category,
@@ -511,17 +511,7 @@ def price(
         passmark_score = passmark_override
         passmark_source = "override"
 
-    # 2. Existing value in Snipe-IT
-    if passmark_score is None:
-        raw = _get_custom_field_value(asset, cfg.custom_fields.cpu_passmark)
-        if raw:
-            try:
-                passmark_score = int(float(raw))
-                passmark_source = "inventory"
-            except ValueError:
-                pass
-
-    # 3. CSV fuzzy match
+    # 2. Look up the current CPU. Stored scores record prior pricing, not input.
     if passmark_score is None:
         cpu_name = _get_custom_field_value(asset, cfg.custom_fields.cpu_model)
         if cpu_name:
@@ -533,20 +523,19 @@ def price(
                     f"score: [bold]{result['score']}[/bold]  "
                     f"confidence: {result['confidence']}%"
                 )
-                if result["confidence"] >= cfg.passmark.fuzzy_threshold:
+                if result["confidence"] == EXACT_CONFIDENCE:
                     passmark_score = result["score"]
                     passmark_source = "csv_auto"
                 else:
-                    # Prompt operator
                     console.print(
-                        f"  [yellow]Low confidence ({result['confidence']}% < {cfg.passmark.fuzzy_threshold}%)[/yellow]"
+                        "  [yellow]No unique exact CPU match; verify the suggested model.[/yellow]"
                     )
                     accept = confirm("  Accept this match?", default=False)
                     if accept:
                         passmark_score = result["score"]
                         passmark_source = "csv_confirmed"
 
-    # 4. No score resolved — abort
+    # 3. No score resolved — abort
     if passmark_score is None:
         cpu_name = _get_custom_field_value(asset, cfg.custom_fields.cpu_model) or "unknown"
         abort(
